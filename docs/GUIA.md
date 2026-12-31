@@ -331,7 +331,7 @@ Todo lo de la web, desde la terminal. `uv run moooney --help` lista los comandos
 |---|---|
 | `inspect FICHERO` | Comprueba que se entiende un extracto (solo estructura, nunca valores) |
 | `ingest` | Importa los extractos nuevos de `data/excel/` (repetirlo no duplica) |
-| `status` | Estado de la base |
+| `status [--json]` | Estado de la base; opción JSON para scripts |
 | `merchants` | Claves de comercio con transacciones e importe |
 | `categorize` | Cascada de categorización; `--refresh-rules`, `--rebuild-keys`, `--enrich`, `--retry-dudosas`, `--second-opinion`, `--no-llm`, `--dry-run` |
 | `enrich` | Enriquecimiento externo; `--dry-run --out fichero` lista las consultas sin enviar nada |
@@ -349,6 +349,11 @@ Todo lo de la web, desde la terminal. `uv run moooney --help` lista los comandos
 | `totp-secret` | Genera el secreto del segundo factor |
 | `demo` | Base sintética para probar sin datos reales |
 | `snapshot` | La web pública de GitHub Pages: la página de presentación y la demo en solo lectura. Solo desde el repositorio clonado |
+
+Con `uv run moooney status --json` se escribe un solo objeto JSON con claves sin traducir:
+`transactions`, `uncategorized` e `imports` (enteros), `date_min`, `date_max` y `last_import_at`
+(fechas o instante de la última importación, como texto ISO, o `null` si no hay datos).
+Son los agregados de la moneda elegida, igual que en la tabla, sin movimientos individuales, identificadores de cuentas, conceptos ni importes.
 
 ## Configuración
 

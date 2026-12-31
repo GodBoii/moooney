@@ -340,7 +340,7 @@ some names of commands and options are Spanish words:
 |---|---|
 | `inspect FILE` | Checks that a statement is understood (structure only, never values) |
 | `ingest` | Imports the new statements in `data/excel/` (running it again does not duplicate) |
-| `status` | State of the database |
+| `status [--json]` | State of the database; optional JSON for scripts |
 | `merchants` | Merchants with number of transactions and amount |
 | `categorize` | Categorises in steps; `--refresh-rules`, `--rebuild-keys`, `--enrich`, `--retry-dudosas`, `--second-opinion`, `--no-llm`, `--dry-run` |
 | `enrich` | Online lookups; `--dry-run --out file` lists the queries without sending anything |
@@ -358,6 +358,11 @@ some names of commands and options are Spanish words:
 | `totp-secret` | Makes the secret for the second factor |
 | `demo` | Made-up database to try it without real data |
 | `snapshot` | The public website on GitHub Pages: the landing page and the read-only demo. Only from the cloned repository |
+
+With `uv run moooney status --json`, the command writes one JSON object with stable, untranslated keys:
+`transactions`, `uncategorized` and `imports` (integers), and `date_min`, `date_max` and `last_import_at`
+(dates or the latest import timestamp as ISO strings, or `null` when there is no data).
+They are the same aggregates for the selected currency as in the table, with no individual transaction records, account identifiers, descriptions or amounts.
 
 ## Settings files
 

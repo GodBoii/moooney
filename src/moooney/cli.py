@@ -1,6 +1,7 @@
 """CLI de moooney: ingesta, categorización, enriquecimiento y revisión."""
 
 import contextlib
+import json
 import os
 from pathlib import Path
 
@@ -327,13 +328,20 @@ def dedupe(
 
 
 @app.command(help=N_("Estado de la base de datos. Solo agregados."))
-def status(config: Path = CONFIG_OPTION) -> None:
+def status(
+    config: Path = CONFIG_OPTION,
+    como_json: bool = typer.Option(False, "--json", help=N_("Escribe los agregados en JSON, sin la tabla.")),
+) -> None:
     settings = _settings(config)
     conn = repo.connect(settings.paths.db_path)
     try:
         st = repo.get_status(conn)
     finally:
         conn.close()
+
+    if como_json:
+        typer.echo(json.dumps(st))
+        return
 
     table = Table(title="moooney status")
     table.add_column(_("Métrica"))
