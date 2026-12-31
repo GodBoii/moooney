@@ -1,8 +1,10 @@
 """La línea de órdenes en otro idioma: ni la ayuda ni lo que escribe cada orden se quedan en castellano, y en castellano todo sigue igual."""
 
 import ast
+import json
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -10,7 +12,8 @@ import typer
 from rich.console import Console
 from typer.testing import CliRunner
 
-from moooney import cli, envfile, idioma
+from moooney import cli, envfile, espacios, idioma
+from moooney.db import repo
 from moooney.demo import build_demo
 from moooney.nombres import legible
 from tests.conftest import REPO_ROOT, make_santander_xlsx
@@ -98,12 +101,73 @@ def test_inspect_sin_cabecera_no_muestra_la_primera_fila(tmp_path):
     assert not any(dato in r.output for dato in ("Muestra oculta", "Otra muestra", "3/4/24", "4,56", "7,89"))
 
 
+def test_inspect_csv_enorme_no_se_salta_el_limite(tmp_path, monkeypatch):
+    monkeypatch.setattr("moooney.ingest.leer.MAX_BYTES", 20)
+    ruta = tmp_path / "enorme.csv"
+    ruta.write_text("Cabecera;Date;Amount\nMuestra;25/08/2024;-321,45\n", encoding="utf-8")
+    r = CliRunner().invoke(cli.app, ["inspect", str(ruta)])
+    assert r.exit_code == 1 and "ocupa más de" in r.output and "Columnas detectadas" not in r.output
+
+
 def test_inspect_csv_ilegible_conserva_su_error(tmp_path):
     ruta = tmp_path / "ilegible.csv"
     ruta.write_text("nada", encoding="utf-8")
     r = CliRunner().invoke(cli.app, ["inspect", str(ruta)])
     assert r.exit_code == 1
     assert "no encuentro columnas" in r.output and "Separador decimal" not in r.output
+
+
+ESTADO_VACIO = {"transactions": 0, "date_min": None, "date_max": None, "uncategorized": 0,
+                "imports": 0, "last_import_at": None}
+ESTADO_LLENO = {"transactions": 2, "date_min": "2025-02-03", "date_max": "2025-03-04",
+                "uncategorized": 1, "imports": 1, "last_import_at": "2025-03-05T09:00:00"}
+
+
+def _datos_estado(base):
+    with closing(repo.connect(base)) as conn, conn:
+        importacion = repo.insert_import(conn, sha256="huella inventada", filename="extracto inventado.csv",
+                                         imported_at=ESTADO_LLENO["last_import_at"], rows_total=2, rows_new=2,
+                                         date_min=ESTADO_LLENO["date_min"], date_max=ESTADO_LLENO["date_max"])
+        conn.executemany(
+            "INSERT INTO transactions (fingerprint, date, concept, amount, balance, account, created_at, import_id, category)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [("inventada uno", "2025-02-03", "Comercio inventado", -31.23, 999.99, "cuenta inventada",
+              ESTADO_LLENO["last_import_at"], importacion, "Compras"),
+             ("inventada dos", "2025-03-04", "Otra muestra inventada", 98.76, 1098.75, "cuenta inventada",
+              ESTADO_LLENO["last_import_at"], importacion, None)],
+        )
+
+
+def test_status_json_sin_datos():
+    r = CliRunner().invoke(cli.app, ["status", "--json"])
+    assert r.exit_code == 0
+    assert json.loads(r.stdout) == ESTADO_VACIO
+
+
+@pytest.mark.parametrize("idioma_salida", ["es", "en"])
+def test_status_json_solo_agregados(monkeypatch, idioma_salida):
+    monkeypatch.setenv(idioma.VARIABLE, idioma_salida)
+    _datos_estado(cli.load_settings().paths.db_path)
+    r = CliRunner().invoke(cli.app, ["status", "--json"])
+    assert r.exit_code == 0 and not r.stderr
+    assert json.loads(r.stdout) == ESTADO_LLENO
+    assert not any(dato in r.stdout for dato in ("Comercio inventado", "cuenta inventada", "extracto inventado", "31.23", "999.99"))
+    # Sin la opción, sigue la tabla; el idioma no cambia las claves ni los valores del JSON.
+    tabla = CliRunner().invoke(cli.app, ["status"])
+    assert tabla.exit_code == 0
+    assert ("Transacciones" if idioma_salida == "es" else "Transactions") in tabla.output
+
+
+def test_status_json_respeta_moneda():
+    ajustes = cli.load_settings()
+    clave = espacios.abre(ajustes, "USD")
+    _datos_estado(espacios.todos(ajustes)[clave].paths.db_path)
+    cli_runner = CliRunner()
+    dolares = cli_runner.invoke(cli.app, ["--moneda", "USD", "status", "--json"])
+    euros = cli_runner.invoke(cli.app, ["status", "--json"])
+    assert dolares.exit_code == euros.exit_code == 0
+    assert json.loads(dolares.stdout) == ESTADO_LLENO
+    assert json.loads(euros.stdout) == ESTADO_VACIO
 
 
 def test_en_castellano_la_ayuda_es_la_escrita_en_el_codigo():
