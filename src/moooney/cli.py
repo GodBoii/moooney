@@ -177,12 +177,11 @@ def inspect(
     settings = _settings(config)
     try:
         conn = repo.connect(settings.paths.db_path) if settings.paths.db_path.exists() else None  # los bancos aprendidos
-        contenido = ruta.read_bytes()
-        result = leer_extracto(contenido, settings.profiles, conn)
+        result = leer_extracto(ruta, settings.profiles, conn)
     except ParseError as e:
         console.print(f"[red]{_('No se ha podido interpretar {fichero}: {motivo}', fichero=ruta.name, motivo=e)}[/red]")
         if isinstance(e, HeaderError) and ruta.suffix.lower() == ".csv":
-            _explica_csv(contenido)
+            _explica_csv(ruta.read_bytes())
         raise typer.Exit(code=1) from None
 
     movs = result.movs
